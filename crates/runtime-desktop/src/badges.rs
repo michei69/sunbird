@@ -1,15 +1,17 @@
-//! Native custom badge URL unwrapping for Desktop Phoenix.
+//! Native custom image URL unwrapping for Desktop Phoenix.
 //!
 //! Plugins like `global-badges` inject custom badges into `/users/{id}/profile`
 //! (as `icon: "phx_u_<hex>"`, which Desktop Phoenix turns into
 //! `{cdn}/badge-icons/phx_u_<hex>.png`) and `/users/{id}/badges` (as
 //! `simple_icon_url: "https://cdn.discordapp.com/badge-icons/phx_u_<hex>.png"`).
+//! `usrbg` does the same for a profile's `banner`, which Phoenix turns into
+//! `{cdn}/banners/{id}/phx_u_<hex>.png`.
 //!
 //! On Desktop Phoenix, image fetches run through `libdiscord_media::fetch`
 //! (building its own `reqwest::RequestBuilder`, separate from
 //! `ReqwestTransport::send`). Hooking `libdiscord_media::fetch` and unwrapping
-//! `/badge-icons/phx_u_<hex>` back to the real `https://` URL makes custom
-//! badges render natively in both profile popouts and the Badge Directory.
+//! `phx_u_<hex>` back to the real `https://` URL wherever the CDN path puts it
+//! makes those images render natively.
 
 use std::{
    ffi::c_void,
@@ -27,7 +29,7 @@ use phoenix_sigs::locate;
 
 use crate::gpui;
 
-const MARKER: &str = "/badge-icons/phx_u_";
+const MARKER: &str = "phx_u_";
 
 #[repr(C)]
 #[derive(Clone, Copy)]
@@ -91,7 +93,7 @@ fn decode_hex_url(hex: &str) -> Option<String> {
    url.starts_with("https://").then_some(url)
 }
 
-fn unwrap_badge_url(url: &str) -> Option<String> {
+fn unwrap_image_url(url: &str) -> Option<String> {
    let pos = url.find(MARKER)?;
    let rest = &url[pos + MARKER.len()..];
    let hex = rest.split(['.', '?', '#']).next().unwrap_or(rest);
@@ -117,9 +119,9 @@ unsafe fn media_fetch_detour(
          // `libdiscord_media`.
          let bytes = unsafe { slice::from_raw_parts(url_ptr, url_len) };
          let url = str::from_utf8(bytes).ok()?;
-         let decoded = unwrap_badge_url(url)?;
+         let decoded = unwrap_image_url(url)?;
          // The returned future borrows `&str` across `.await` points, so intern
-         // it to `'static` lifetime (bounded by distinct badge URLs seen).
+         // it to `'static` lifetime (bounded by distinct image URLs seen).
          Some(gpui::intern_str(&decoded))
       }))
       .ok()
@@ -159,7 +161,18 @@ mod tests {
          hex
       });
       let wrapped = format!("https://cdn.discordapp.com/badge-icons/phx_u_{hex}.png?size=64");
-      assert_eq!(unwrap_badge_url(&wrapped).as_deref(), Some(real));
+      assert_eq!(unwrap_image_url(&wrapped).as_deref(), Some(real));
+   }
+
+   #[test]
+   fn unwraps_banner_urls() {
+      let real = "https://usrbg.is-hardly.online/usrbg/v2/1?23";
+      let hex = real.bytes().fold(String::new(), |mut hex, b| {
+         let _ = write!(hex, "{b:02x}");
+         hex
+      });
+      let wrapped = format!("https://cdn.discordapp.com/banners/1/phx_u_{hex}.png?size=600");
+      assert_eq!(unwrap_image_url(&wrapped).as_deref(), Some(real));
    }
 
    #[test]
@@ -170,13 +183,13 @@ mod tests {
          hex
       });
       let wrapped = format!("https://cdn.discordapp.com/badge-icons/phx_u_{hex}.png");
-      assert_eq!(unwrap_badge_url(&wrapped), None);
+      assert_eq!(unwrap_image_url(&wrapped), None);
       assert_eq!(
-         unwrap_badge_url("https://cdn.discordapp.com/badge-icons/phx_u_zz.png"),
+         unwrap_image_url("https://cdn.discordapp.com/badge-icons/phx_u_zz.png"),
          None
       );
       assert_eq!(
-         unwrap_badge_url("https://cdn.discordapp.com/badge-icons/normal.png"),
+         unwrap_image_url("https://cdn.discordapp.com/badge-icons/normal.png"),
          None
       );
    }
