@@ -89,22 +89,26 @@ fn restore_originals(ops: &mut [Op]) -> bool {
    restored
 }
 
-/// Unwraps custom badge icon URLs encoded as `/badge-icons/phx_u_<hex>.png`
-/// (from `phoenix.discord.onResponse` plugins injecting entries into profile
-/// `badges[]` and the badge directory) back to their real `https://` image URI.
+/// Unwraps custom image URLs encoded as `phx_u_<hex>`, wherever the CDN path
+/// puts the marker: badge icons (`/badge-icons/phx_u_<hex>.png`, from
+/// `phoenix.discord.onResponse` plugins injecting entries into profile
+/// `badges[]` and the badge directory) and profile banners
+/// (`/banners/<id>/phx_u_<hex>.webp`, from `usrbg`), back to their real
+/// `https://` image URI.
 ///
 /// The badge sheet draws animated art at 180 inside a 120 slot with negative
-/// margins. Unwrapped art keeps the static 120 size so small GIFs are not
-/// scaled up.
-fn unwrap_badge_uris(ops: &mut [Op]) -> bool {
-   const MARKER: &str = "/badge-icons/phx_u_";
+/// margins. Unwrapped badge art keeps the static 120 size so small GIFs are not
+/// scaled up; banners keep the size the client asked for.
+fn unwrap_image_uris(ops: &mut [Op]) -> bool {
+   const MARKER: &str = "phx_u_";
+   const BADGE: &str = "/badge-icons/phx_u_";
    const BADGE_ART: i32 = 120;
    let mut changed = false;
    for op in ops {
       let (Op::Create { props, .. } | Op::Update { props, .. }) = op else {
          continue;
       };
-      let mut unwrapped = false;
+      let mut badge = false;
       for (key, value) in props.iter_mut() {
          if *key != Prop::URI {
             continue;
@@ -118,14 +122,14 @@ fn unwrap_badge_uris(ops: &mut [Op]) -> bool {
          let hex = &uri[pos + MARKER.len()..];
          let hex = hex.split(['.', '?', '#']).next().unwrap_or(hex);
          if let Some(decoded) = badge_target(hex) {
+            badge |= uri.contains(BADGE);
             *uri = decoded;
-            unwrapped = true;
+            changed = true;
          }
       }
-      if !unwrapped {
+      if !badge {
          continue;
       }
-      changed = true;
       for (key, value) in props.iter_mut() {
          let is_size = *key == prop!("width") || *key == Prop::HEIGHT;
          match value {
@@ -162,9 +166,9 @@ impl Sink for PatchSink {
    fn ops(&self, batch: &[u8]) -> Action {
       let active = ACTIVE.load(Ordering::Acquire);
       let debug = phoenix_runtime::remote::enabled();
-      let has_badge_uri = memmem::find(batch, b"/badge-icons/phx_u_").is_some();
+      let has_image_uri = memmem::find(batch, b"phx_u_").is_some();
       let no_haptics = crate::bridge::haptics_disabled();
-      if !active && !GUARDING.load(Ordering::Acquire) && !has_badge_uri && !no_haptics {
+      if !active && !GUARDING.load(Ordering::Acquire) && !has_image_uri && !no_haptics {
          let root = ROOT_ID.load(Ordering::Acquire);
          if !debug && root != 0 && memmem::find(batch, &root.to_le_bytes()).is_none() {
             return Action::Pass;
@@ -198,7 +202,7 @@ impl Sink for PatchSink {
          track(&ops, debug);
       }
       let restored = restore_originals(&mut ops)
-         | (has_badge_uri && unwrap_badge_uris(&mut ops))
+         | (has_image_uri && unwrap_image_uris(&mut ops))
          | (no_haptics && phoenix_ui_mobile::strip_haptic_props(&mut ops));
       let rewritten = if active {
          patches().rewrite(ops, restored)
