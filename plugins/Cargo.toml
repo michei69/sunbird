@@ -8,6 +8,7 @@ members  = [
   "desktop-themes",
   "disable-call-idle",
   "example",
+  "fake-profile-themes",
   "fakenitro",
   "fix-embeds",
   "font-changer",
