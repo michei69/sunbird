@@ -42,6 +42,7 @@ members  = [
   "translate",
   "typing-indicator",
   "unsuppress-embeds",
+  "usrbg",
   "view-icons",
   "view-raw",
   "voice-download",
