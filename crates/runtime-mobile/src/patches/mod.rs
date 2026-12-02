@@ -67,6 +67,8 @@ use phoenix_ui_mobile::{
    mirror::Mirror,
    set_prop,
 };
+#[cfg(target_os = "android")]
+use phoenix_ui_mobile::get_prop;
 use phoenix_wire::{
    Key,
    Value,
@@ -152,13 +154,15 @@ pub enum Place {
 
 #[derive(Clone)]
 pub struct Rendered {
-   pub text:  String,
-   pub color: Option<i64>,
+   pub text:      String,
+   pub color:     Option<i64>,
    /// Under a message's content: the color of its author and text (32-bit
    /// ARGB).
-   pub tint:  Option<i64>,
+   pub tint:      Option<i64>,
    /// Images drawn after names by member and header decorations.
-   pub icons: Vec<String>,
+   pub icons:     Vec<String>,
+   /// The tint for those images, as 32-bit ARGB.
+   pub icon_tint: Option<i64>,
 }
 
 /// A plugin's answer for one place: the text it renders, or whether its row
@@ -510,6 +514,32 @@ pub fn remember_original(shown: String, original: String) {
 
 fn patches() -> MutexGuard<'static, Patches> {
    PATCHES.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// Whether the member list row for `user` already draws Discord's crown, as it
+/// does in guilds small enough to show it.
+#[cfg(target_os = "android")]
+#[expect(
+   clippy::significant_drop_tightening,
+   reason = "the scan holds the mirror's lock until it finds the crown"
+)]
+pub fn member_has_crown(user: &str) -> bool {
+   const CROWN: &str = "res://ic_mana_crown";
+   let state = patches();
+   let aid = format!("{}{user}", aids::MEMBER_ROW_PREFIX);
+   let mut stack = state.mirror.nodes_with_id(&aid);
+   while let Some(id) = stack.pop() {
+      if state
+         .mirror
+         .props(id)
+         .and_then(|props| get_prop(props, Prop::URI))
+         .is_some_and(|uri| uri == &Value::Str(CROWN.to_owned()))
+      {
+         return true;
+      }
+      stack.extend_from_slice(state.mirror.kids(id));
+   }
+   false
 }
 
 /// The channel on screen and the signed-in user, from Phoenix's store.

@@ -17,6 +17,7 @@ mod composer;
 mod config;
 mod context_menu;
 mod counts;
+mod crown;
 mod discord;
 mod discord_version;
 mod edge_scroll;
@@ -329,6 +330,7 @@ pub fn prepare(home: &Path) -> Result<(), Error> {
    feature("client_commands", || client_commands::install(&image, &ix));
    let header = X86_CODE.then(|| headers::locate(&image, &ix));
    feature("accessories", || accessories::install(&image, &ix));
+   feature("owner_crown", || crown::install(&image, &ix));
    feature("members", || members::install(&image, &ix));
    feature("channels", || channels::install(&image, &ix));
    if let Some(header) = header {
@@ -792,6 +794,7 @@ impl Platform for Desktop {
          Tweak::SaveAvatars => Hold::AvatarViewer,
          Tweak::FavoriteMedia => Hold::FavoriteMedia,
          Tweak::CollapseChannels => Hold::CollapsedChannels,
+         Tweak::ForceOwnerCrown => Hold::ForceOwnerCrown,
          Tweak::StayAfterForward => Hold::StayAfterForward,
          Tweak::SpotifyKeepPlayingInVoice => Hold::Spotify(spotify::Tweak::NoAutoPause),
          Tweak::SpotifyKeepActivityWhenIdle => Hold::Spotify(spotify::Tweak::IdleActivity),

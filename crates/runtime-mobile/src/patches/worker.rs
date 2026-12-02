@@ -456,6 +456,12 @@ fn decorate(contribution: ContributionId, place: Place) -> Vec<Op> {
    let Some(user) = user else {
       return patches().evaluated(contribution, place, Outcome::Text(None));
    };
+   #[cfg(target_os = "android")]
+   {
+      if let Some(outcome) = crate::crown::evaluate(contribution, &user) {
+         return patches().evaluated(contribution, place, outcome);
+      }
+   }
    if let Some(outcome) = wasm::render(contribution, &user) {
       return patches().evaluated(contribution, place, outcome);
    }

@@ -94,6 +94,8 @@ names! {
       /// Android.
       FavoriteMedia = "favorite-media",
       CollapseChannels = "collapse-channels",
+      /// The owner's crown shows in every server, not just the small ones.
+      ForceOwnerCrown = "force-owner-crown",
       /// Forwarding to one destination keeps the current channel open.
       StayAfterForward = "stay-after-forward",
       NoHaptics = "no-haptics",

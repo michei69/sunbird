@@ -232,10 +232,11 @@ fn outcome_of(ctx: &Ctx<'_>, plugin: &str, target: Target, value: Option<&Value<
       }
       if let Some(text) = value.as_string() {
          return Some(Rendered {
-            text:  text.to_string().ok()?,
-            color: None,
-            tint:  None,
-            icons: Vec::new(),
+            text:      text.to_string().ok()?,
+            color:     None,
+            tint:      None,
+            icons:     Vec::new(),
+            icon_tint: None,
          });
       }
       if let Some(object) = value.as_object() {
@@ -251,13 +252,14 @@ fn outcome_of(ctx: &Ctx<'_>, plugin: &str, target: Target, value: Option<&Value<
                })
          };
          return Some(Rendered {
-            text:  object
+            text:      object
                .get::<_, Option<String>>("text")
                .ok()
                .flatten()
                .unwrap_or_default(),
-            color: argb("color"),
-            tint:  argb("tint"),
+            color:     argb("color"),
+            tint:      argb("tint"),
+            icon_tint: None,
             // Phoenix's images take no SVG, so only icons with a `uri` draw.
             icons: object
                .get::<_, Option<Vec<Object<'_>>>>("icons")
@@ -271,10 +273,11 @@ fn outcome_of(ctx: &Ctx<'_>, plugin: &str, target: Target, value: Option<&Value<
          });
       }
       Some(Rendered {
-         text:  value.as_number()?.to_string(),
-         color: None,
-         tint:  None,
-         icons: Vec::new(),
+         text:      value.as_number()?.to_string(),
+         color:     None,
+         tint:      None,
+         icons:     Vec::new(),
+         icon_tint: None,
       })
    });
    Outcome::Text(rendered)

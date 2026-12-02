@@ -225,6 +225,17 @@ impl Sink for PatchSink {
 }
 
 impl Patches {
+   /// Marks the cached guild owner stale when the member list opens.
+   #[cfg(target_os = "android")]
+   fn note_member_list(&self, created: &Created<'_>) {
+      if created
+         .keys()
+         .any(|id| self.mirror.accessibility_id(*id) == Some("channel.details"))
+      {
+         crate::crown::opened();
+      }
+   }
+
    /// Mirrors `ops` and splices plugin nodes in. `None` leaves the batch as
    /// it was.
    fn rewrite(&mut self, ops: Vec<Op>, restored: bool) -> Option<Vec<Op>> {
@@ -239,6 +250,8 @@ impl Patches {
             ROOT_ID.store(found, Ordering::Release);
             self.note_root_ready();
          }
+         #[cfg(target_os = "android")]
+         self.note_member_list(&created);
          extra_deletes = self.drop_deleted(&deleted);
          self.track_texts(&ops, &created, &deleted);
 

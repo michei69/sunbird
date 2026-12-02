@@ -60,6 +60,10 @@ use phoenix_sigs::{
          self,
          PendingCounts,
       },
+      crown::{
+         self,
+         Crown,
+      },
       dismiss_stack::{
          self,
          DismissStack,
@@ -228,6 +232,9 @@ impl<T: Serialize + DeserializeOwned> Prefetch for Locator<T> {
    }
 }
 
+pub static CROWN: Locator<Crown> = Locator::new("locate::crown", |ix| {
+   crown::crown(ix)
+});
 pub static ACCESS_GATE: Locator<usize> = Locator::new("locate::access_gate", |ix| {
    locate::access_gate(ix).map(|func| func.start)
 });
@@ -329,6 +336,7 @@ pub fn prefetch(ix: &LazyIndex<'_>) {
       &PENDING_COUNTS,
       &SELECTABLE,
       &RAIL_ITEM,
+      &CROWN,
       &DISMISS_STACK,
       &CHANNEL_SIDEBAR,
       &STREAM_QUALITY,

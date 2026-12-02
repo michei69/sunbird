@@ -40,6 +40,7 @@ pub enum Hold {
    FavoriteMedia,
    StreamQuality,
    CollapsedChannels,
+   ForceOwnerCrown,
    StayAfterForward,
    QuickReactions(u8),
    HiddenGift,
@@ -60,6 +61,7 @@ static NEXT: AtomicU64 = AtomicU64::new(1);
 pub fn take(owner: &str, hold: Hold) -> Option<u64> {
    let taken = match hold {
       Hold::CollapsedChannels => sidebar::collapse(true),
+      Hold::ForceOwnerCrown => crate::crown::ready(),
       Hold::StayAfterForward => forward::acquire(),
       Hold::QuickReactions(_) => reactions::ready(),
       Hold::HiddenGift => composer::hide_gift(true),
@@ -126,7 +128,8 @@ fn drop_where(gone: impl Fn(&Held) -> bool) {
          | Hold::StreamQuality
          | Hold::HiddenCalls
          | Hold::HiddenCount(_)
-         | Hold::CallIdleOff(_) => {},
+         | Hold::CallIdleOff(_)
+         | Hold::ForceOwnerCrown => {},
       }
       false
    });
@@ -156,4 +159,5 @@ fn apply(held: &[Held]) {
    crate::favorite_media::enable(held.iter().any(|entry| entry.hold == Hold::FavoriteMedia));
    stream::unlock(held.iter().any(|entry| entry.hold == Hold::StreamQuality));
    call_buttons::hide(held.iter().any(|entry| entry.hold == Hold::HiddenCalls));
+   crate::crown::force(held.iter().any(|entry| entry.hold == Hold::ForceOwnerCrown));
 }

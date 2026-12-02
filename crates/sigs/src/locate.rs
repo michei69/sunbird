@@ -20,6 +20,8 @@ pub mod composer;
 #[cfg(desktop_locators)]
 pub mod counts;
 #[cfg(desktop_locators)]
+pub mod crown;
+#[cfg(desktop_locators)]
 pub mod dismiss_stack;
 #[cfg(desktop_locators)]
 pub mod fields;
@@ -627,6 +629,23 @@ pub const LOCATORS: &[Locator] = &[
       name:     "member row",
       families: DESKTOP,
       run:      |ix| rows::member_row(ix).map(|row| format!("{row:x?}")),
+   },
+   #[cfg(desktop_locators)]
+   Locator {
+      name:     "owner crown",
+      families: DESKTOP,
+      run:      |ix| {
+         if matches!(ix.isa, crate::index::Isa::X86_64 { .. }) {
+            crown::crown(ix).map(|found| {
+               format!(
+                  "{:#x}, flag +{:#x}, user +{:#x}, guild +{:#x}",
+                  found.render, found.flag, found.user, found.guild
+               )
+            })
+         } else {
+            Ok("x86-64 only".to_owned())
+         }
+      },
    },
    #[cfg(desktop_locators)]
    Locator {

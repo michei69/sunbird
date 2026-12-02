@@ -117,6 +117,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "force-owner-crown"
+version = "1.0.0"
+dependencies = [
+ "sunbird-sdk",
+]
+
+[[package]]
 name = "global-badges"
 version = "0.6.0"
 dependencies = [

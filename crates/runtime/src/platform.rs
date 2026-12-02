@@ -81,6 +81,8 @@ pub enum Tweak {
    SaveAvatars,
    FavoriteMedia,
    CollapseChannels,
+   /// Draws the owner's crown in every server, not just the small ones.
+   ForceOwnerCrown,
    StayAfterForward,
    NoHaptics,
    SpotifyKeepPlayingInVoice,
@@ -107,6 +109,7 @@ impl FromStr for Tweak {
          "save-avatars" => Self::SaveAvatars,
          "favorite-media" => Self::FavoriteMedia,
          "collapse-channels" => Self::CollapseChannels,
+         "force-owner-crown" => Self::ForceOwnerCrown,
          "stay-after-forward" => Self::StayAfterForward,
          "no-haptics" => Self::NoHaptics,
          "spotify-keep-playing-in-voice" => Self::SpotifyKeepPlayingInVoice,

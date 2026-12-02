@@ -375,10 +375,11 @@ impl Templates {
             .and_then(|inner| inner.kids.get(1))
       {
          let mut head = text(&sample.props, &Rendered {
-            text:  title.to_owned(),
-            color: None,
-            tint:  None,
-            icons: Vec::new(),
+            text:      title.to_owned(),
+            color:     None,
+            tint:      None,
+            icons:     Vec::new(),
+            icon_tint: None,
          });
          head.set(Prop::MARGIN, Some(Value::Rect([4.0, 0.0, 4.0, 8.0])));
          head.set(prop!("fontWeight"), Some(Value::I32(700)));
@@ -596,10 +597,11 @@ impl Templates {
                   };
                   let mut node = Draft::from_node(section);
                   let mut head = text(&section.kids[0].props, &Rendered {
-                     text:  contribution.label.clone(),
-                     color: None,
-                     tint:  None,
-                     icons: Vec::new(),
+                     text:      contribution.label.clone(),
+                     color:     None,
+                     tint:      None,
+                     icons:     Vec::new(),
+                     icon_tint: None,
                   });
                   head.set(
                      Prop::ACCESSIBILITY_LABEL,
@@ -877,12 +879,16 @@ fn decoration(rendered: &Rendered, text: bool) -> Option<Draft> {
       .icons
       .iter()
       .map(|uri| {
-         draft(ViewKind::Image, vec![
+         let mut props = vec![
             (Prop::URI, Value::Str(uri.clone())),
             (prop!("width"), Value::F64(SIZE)),
             (Prop::HEIGHT, Value::F64(SIZE)),
             (prop!("scale"), Value::Str("fit".to_owned())),
-         ])
+         ];
+         if let Some(tint) = rendered.icon_tint {
+            props.push((Prop::TINT, Value::I64(tint)));
+         }
+         draft(ViewKind::Image, props)
       })
       .collect();
    Some(row)

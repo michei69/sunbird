@@ -12,6 +12,7 @@ members  = [
   "favorite-anything",
   "fix-embeds",
   "font-changer",
+  "force-owner-crown",
   "global-badges",
   "hide-composer-buttons",
   "keyword-notify",
