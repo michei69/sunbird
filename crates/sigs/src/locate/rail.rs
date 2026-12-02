@@ -232,15 +232,17 @@ fn compared_to_max(ix: &Index<'_>, steps: &[Step], count_at: usize, count: Reg) 
 
 /// Whether `step` is a `cmp` of registers `a` and `b`, either way round.
 fn compares(ix: &Index<'_>, step: &Step, a: Reg, b: Reg) -> bool {
-   use iced_x86::{
-      Decoder,
-      DecoderOptions,
-      Mnemonic,
-      Register,
-   };
+   #[cfg(not(desktop_locators))]
+   let _ = ix;
    let operands = match step.native {
       Native::Arm64(Insn::CmpReg { rn, rm, wide: true }) => (Some(rn), Some(rm)),
-      Native::X86(Mnemonic::Cmp) => {
+      #[cfg(desktop_locators)]
+      Native::X86(iced_x86::Mnemonic::Cmp) => {
+         use iced_x86::{
+            Decoder,
+            DecoderOptions,
+            Register,
+         };
          let Some(code) = ix.image.read(step.at, usize::from(step.len)) else {
             return false;
          };
