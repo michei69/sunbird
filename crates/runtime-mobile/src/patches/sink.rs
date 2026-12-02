@@ -94,14 +94,16 @@ fn restore_originals(ops: &mut [Op]) -> bool {
 /// `phoenix.discord.onResponse` plugins injecting entries into profile
 /// `badges[]` and the badge directory) and profile banners
 /// (`/banners/<id>/phx_u_<hex>.webp`, from `usrbg`), back to their real
-/// `https://` image URI.
+/// `https://` image URI. Both match from the start of the path, since an
+/// attachment's file name or a proxied embed path is picked by whoever posts
+/// it.
 ///
 /// The badge sheet draws animated art at 180 inside a 120 slot with negative
 /// margins. Unwrapped badge art keeps the static 120 size so small GIFs are not
 /// scaled up; banners keep the size the client asked for.
 fn unwrap_image_uris(ops: &mut [Op]) -> bool {
-   const MARKER: &str = "phx_u_";
    const BADGE: &str = "/badge-icons/phx_u_";
+   const BANNERS: &str = "/banners/";
    const BADGE_ART: i32 = 120;
    let mut changed = false;
    for op in ops {
@@ -116,13 +118,33 @@ fn unwrap_image_uris(ops: &mut [Op]) -> bool {
          let Value::Str(uri) = value else {
             continue;
          };
-         let Some(pos) = uri.find(MARKER) else {
+         let Some(path) = uri
+            .find("://")
+            .map(|at| &uri[at + 3..])
+            .and_then(|rest| rest.find('/').map(|at| &rest[at..]))
+         else {
             continue;
          };
-         let hex = &uri[pos + MARKER.len()..];
+         let (hex, is_badge) = if let Some(hex) = path.strip_prefix(BADGE) {
+            (hex, true)
+         } else {
+            let Some(hex) = path
+               .strip_prefix(BANNERS)
+               .and_then(|rest| rest.split_once('/'))
+               .and_then(|(_, file)| {
+                  file
+                     .strip_prefix("a_")
+                     .unwrap_or(file)
+                     .strip_prefix("phx_u_")
+               })
+            else {
+               continue;
+            };
+            (hex, false)
+         };
          let hex = hex.split(['.', '?', '#']).next().unwrap_or(hex);
          if let Some(decoded) = badge_target(hex) {
-            badge |= uri.contains(BADGE);
+            badge |= is_badge;
             *uri = decoded;
             changed = true;
          }

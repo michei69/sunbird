@@ -30,6 +30,8 @@ use phoenix_sigs::locate;
 use crate::gpui;
 
 const MARKER: &str = "phx_u_";
+const BADGE_ICON: &str = "/badge-icons/phx_u_";
+const BANNERS: &str = "/banners/";
 
 #[repr(C)]
 #[derive(Clone, Copy)]
@@ -93,11 +95,23 @@ fn decode_hex_url(hex: &str) -> Option<String> {
    url.starts_with("https://").then_some(url)
 }
 
+/// Only badge icons and profile banners unwrap, matched from the start of the
+/// path. An attachment's file name, or an embed's proxied
+/// `/external/.../banners/...` path, is picked by whoever posts it, so a marker
+/// there would make the client fetch any URL another user chose.
 fn unwrap_image_url(url: &str) -> Option<String> {
-   let pos = url.find(MARKER)?;
-   let rest = &url[pos + MARKER.len()..];
-   let hex = rest.split(['.', '?', '#']).next().unwrap_or(rest);
-   decode_hex_url(hex)
+   let after_scheme = &url[url.find("://")? + 3..];
+   let path = &after_scheme[after_scheme.find('/')?..];
+   let rest = if let Some(rest) = path.strip_prefix(BADGE_ICON) {
+      rest
+   } else {
+      let (_, file) = path.strip_prefix(BANNERS)?.split_once('/')?;
+      file
+         .strip_prefix("a_")
+         .unwrap_or(file)
+         .strip_prefix(MARKER)?
+   };
+   decode_hex_url(rest.split(['.', '?', '#']).next().unwrap_or(rest))
 }
 
 unsafe fn media_fetch_detour(
@@ -173,6 +187,20 @@ mod tests {
       });
       let wrapped = format!("https://cdn.discordapp.com/banners/1/phx_u_{hex}.png?size=600");
       assert_eq!(unwrap_image_url(&wrapped).as_deref(), Some(real));
+   }
+
+   #[test]
+   fn ignores_markers_in_attachment_names() {
+      let real = "https://example.com/a.png";
+      let hex = real.bytes().fold(String::new(), |mut hex, b| {
+         let _ = write!(hex, "{b:02x}");
+         hex
+      });
+      let wrapped = format!("https://cdn.discordapp.com/attachments/1/2/phx_u_{hex}.png");
+      assert_eq!(unwrap_image_url(&wrapped), None);
+      let proxied =
+         format!("https://media.discordapp.net/external/x/https/a.com/banners/1/phx_u_{hex}.png");
+      assert_eq!(unwrap_image_url(&proxied), None);
    }
 
    #[test]
