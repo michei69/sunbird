@@ -109,16 +109,16 @@ pub fn json_to_wire(value: &serde_json::Value) -> Result<phoenix_wire::Value, St
       serde_json::Value::Null => phoenix_wire::Value::Null,
       serde_json::Value::Bool(flag) => phoenix_wire::Value::Bool(*flag),
       serde_json::Value::Number(number) => {
-         if let Some(int) = number.as_i64() {
-            i32::try_from(int)
-               .map(phoenix_wire::Value::I32)
-               .unwrap_or(phoenix_wire::Value::I64(int))
-         } else {
-            number
-               .as_f64()
-               .map(phoenix_wire::Value::F64)
-               .unwrap_or(phoenix_wire::Value::Null)
-         }
+         number.as_i64().map_or_else(
+            || {
+               number
+                  .as_f64()
+                  .map_or(phoenix_wire::Value::Null, phoenix_wire::Value::F64)
+            },
+            |int| {
+               i32::try_from(int).map_or(phoenix_wire::Value::I64(int), phoenix_wire::Value::I32)
+            },
+         )
       },
       serde_json::Value::String(text) => phoenix_wire::Value::Str(text.clone()),
       serde_json::Value::Array(items) => {

@@ -258,6 +258,7 @@ pub fn queue(job: Job) {
 
 /// Runs `job`'s plugin calls, then returns the ops it leaves for the screen.
 /// The engine and the patch state are never held together.
+#[expect(clippy::too_many_lines, reason = "one arm per patch job")]
 pub fn run(job: Job) -> Vec<Op> {
    match job {
       Job::Refresh(target) => patches().redraw(target),
