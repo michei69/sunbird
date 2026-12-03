@@ -116,6 +116,10 @@ impl Guest {
 }
 
 impl ui::HostDecorator for Guest {
+   fn is_latest(&mut self, _decorator: Resource<Decorator>, id: u64) -> bool {
+      crate::platform().is_some_and(|platform| platform.is_latest_tooltip(id))
+   }
+
    fn invalidate(&mut self, decorator: Resource<Decorator>, id: Option<u64>) {
       if let Ok(decorator) = self.table.get(&decorator)
          && let Some(platform) = crate::platform()
