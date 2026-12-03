@@ -200,7 +200,10 @@ pub fn observe_send(frame_json: &str) -> SendAction {
    let mut frame = Cow::Borrowed(frame_json);
    let mut changed = false;
    if wasm {
-      match crate::wasm::hooks::send_action(i32::try_from(op).unwrap_or(-1), &frame) {
+      IN_JS.set(true);
+      let action = crate::wasm::hooks::send_action(op, &frame);
+      IN_JS.set(false);
+      match action {
          SendAction::Pass => {},
          SendAction::Drop => return SendAction::Drop,
          SendAction::Replace(next) => {

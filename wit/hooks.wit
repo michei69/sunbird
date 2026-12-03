@@ -97,7 +97,7 @@ interface hooks {
    watch-nodes: func(tag: u32, match: node-match) -> result<subscription, ui-error>;
    /// Asks `hooks-handler.on-view-event` for `event` on any node. With `intercept`, a handler
    /// answers `true` to keep the event from Phoenix. Phones send every view event; Desktop sends
-   /// `rowDoubleTap`.
+   /// `rowDoubleTap`. A name the running build does not know never fires.
    watch-events: func(tag: u32, event: string, intercept: bool) -> result<subscription, ui-error>;
    /// Live node ids matching `match`. Phones only.
    find: func(match: node-match) -> list<s32>;
@@ -138,7 +138,8 @@ interface hooks {
    /// object whose keys are numeric `hh.jb` field ids or Phoenix prop names. Phones only.
    invoke-host: func(module: u16, method: u16, args: string, body: option<string>) -> bool;
    /// Runs `hooks-handler.on-send` for each outgoing gateway frame with opcode `op`, before it
-   /// reaches Discord.
+   /// reaches Discord. Desktop only. Identify (2) and Resume (6) carry the session credential and
+   /// are `refused`.
    hook-send: func(tag: u32, op: s32) -> result<send-hook, gateway-error>;
 }
 

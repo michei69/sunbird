@@ -815,7 +815,7 @@ pub trait Platform: Sync {
 
    fn update_view_patch(&self, _id: u64, _patch: &ViewPatchSpec) {}
 
-   fn remove_view_patch(&self, _id: u64, _plugin: &str) {}
+   fn remove_view_patch(&self, _id: u64) {}
 
    /// Whether server tooltip id is the latest one opened.
    fn is_latest_tooltip(&self, _id: u64) -> bool {
@@ -825,6 +825,16 @@ pub trait Platform: Sync {
    /// The persisted quick-CSS overlay.
    fn quick_css(&self) -> String {
       String::new()
+   }
+
+   /// Whether this build's renderer can be themed, without listing anything.
+   fn themes_supported(&self) -> bool {
+      false
+   }
+
+   /// Whether this build's text system can be hooked, without listing anything.
+   fn fonts_supported(&self) -> bool {
+      false
    }
 
    fn here(&self) -> Here {

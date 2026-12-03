@@ -961,8 +961,9 @@ impl Platform for Desktop {
       crate::views::update(id, view_spec(patch));
    }
 
-   fn remove_view_patch(&self, id: u64, plugin: &str) {
-      crate::views::remove(Some(id), plugin);
+   fn remove_view_patch(&self, id: u64) {
+      // views::remove reads the plugin only when no id is given.
+      crate::views::remove(Some(id), "");
    }
 
    fn is_latest_tooltip(&self, id: u64) -> bool {
@@ -971,6 +972,14 @@ impl Platform for Desktop {
 
    fn quick_css(&self) -> String {
       crate::mana_theme::quick_css()
+   }
+
+   fn themes_supported(&self) -> bool {
+      crate::gpui_theme::is_supported()
+   }
+
+   fn fonts_supported(&self) -> bool {
+      crate::gpui_font::is_supported()
    }
 
    fn here(&self) -> Here {

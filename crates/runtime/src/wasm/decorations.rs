@@ -180,7 +180,19 @@ pub fn render_one(decorator: u64, id: u64) -> Option<Rendered> {
          None => Ok(None),
       }
    })??;
-   let pieces = rendered
+   let tint = rendered.tint;
+   let pieces = pieces_of(rendered);
+   (!pieces.is_empty() || tint.is_some()).then_some(Rendered {
+      priority,
+      pieces,
+      tint,
+   })
+}
+
+/// What a ui-handler render returned, as the pieces to draw. Empty pieces are
+/// left out, since nothing would draw them.
+pub(crate) fn pieces_of(rendered: ui::Rendered) -> Vec<Piece> {
+   rendered
       .pieces
       .into_iter()
       .map(|piece| {
@@ -191,12 +203,7 @@ pub fn render_one(decorator: u64, id: u64) -> Option<Rendered> {
          }
       })
       .filter(|piece| !piece.text.is_empty() || !piece.icons.is_empty())
-      .collect::<Vec<_>>();
-   (!pieces.is_empty() || rendered.tint.is_some()).then_some(Rendered {
-      priority,
-      pieces,
-      tint: rendered.tint,
-   })
+      .collect()
 }
 
 impl From<ui::Glyph> for Glyph {

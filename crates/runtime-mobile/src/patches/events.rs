@@ -234,8 +234,7 @@ impl Patches {
 
    fn hook_view(&self, node: i32, event: Key, payload: &Value, raw: &[u8]) -> bool {
       let name = Prop::from(event).name().unwrap_or_default();
-      let js = !self.event_hooks.is_empty()
-         && self.event_hooks.iter().any(|hook| hook.event == event);
+      let js = self.event_hooks.iter().any(|hook| hook.event == event);
       let (wasm, wasm_intercept) = phoenix_runtime::wasm::hooks::event_watch(name);
       if !js && !wasm {
          return false;

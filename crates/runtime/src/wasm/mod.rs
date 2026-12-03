@@ -245,7 +245,6 @@ impl Exports {
    }
 }
 
-
 /// Work the executor runs inside `run_concurrent`.
 type Job = Box<
    dyn for<'a> FnOnce(

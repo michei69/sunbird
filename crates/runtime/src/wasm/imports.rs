@@ -982,7 +982,10 @@ impl messages::Host for Guest {
    }
 
    fn update_local(&mut self, message: String) -> bool {
-      serde_json::from_str::<Json>(&message).is_ok_and(|_| crate::local::update(message))
+      if serde_json::from_str::<Json>(&message).is_err() {
+         return false;
+      }
+      crate::local::update(message)
    }
 
    fn delete_local(&mut self, channel: u64, id: u64) -> bool {

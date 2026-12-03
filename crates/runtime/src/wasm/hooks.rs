@@ -26,7 +26,6 @@ use crate::{
       NodeInfo,
       NodeMatch,
       PatchTarget,
-      Piece,
       PropPatchSpec,
       Rendered,
       ViewEventInfo,
@@ -60,12 +59,20 @@ impl Drop for Subscription {
    fn drop(&mut self) {
       match self.0 {
          Stop::Node(id) => {
-            lock(&NODE_WATCHERS).retain(|watcher| watcher.id != id);
-            NODE_COUNT.fetch_sub(1, Ordering::AcqRel);
+            let mut watchers = lock(&NODE_WATCHERS);
+            let before = watchers.len();
+            watchers.retain(|watcher| watcher.id != id);
+            if watchers.len() != before {
+               NODE_COUNT.fetch_sub(1, Ordering::AcqRel);
+            }
          },
          Stop::Event(id) => {
-            lock(&EVENT_WATCHERS).retain(|watcher| watcher.id != id);
-            EVENT_COUNT.fetch_sub(1, Ordering::AcqRel);
+            let mut watchers = lock(&EVENT_WATCHERS);
+            let before = watchers.len();
+            watchers.retain(|watcher| watcher.id != id);
+            if watchers.len() != before {
+               EVENT_COUNT.fetch_sub(1, Ordering::AcqRel);
+            }
          },
          Stop::Props(id) => {
             if let Some(platform) = crate::platform() {
@@ -73,8 +80,13 @@ impl Drop for Subscription {
             }
          },
          Stop::Mount(id) => {
-            lock(&MOUNTS).retain(|mount| u64::from(mount.id) != id);
-            MOUNT_COUNT.fetch_sub(1, Ordering::AcqRel);
+            let mut mounts = lock(&MOUNTS);
+            let before = mounts.len();
+            mounts.retain(|mount| u64::from(mount.id) != id);
+            if mounts.len() != before {
+               MOUNT_COUNT.fetch_sub(1, Ordering::AcqRel);
+            }
+            drop(mounts);
             if let Some(platform) = crate::platform() {
                platform.unmount_raw(id);
             }
@@ -116,8 +128,12 @@ pub struct SendHook(u64);
 
 impl Drop for SendHook {
    fn drop(&mut self) {
-      lock(&SEND_HOOKS).retain(|hook| hook.id != self.0);
-      SEND_COUNT.fetch_sub(1, Ordering::AcqRel);
+      let mut hooks = lock(&SEND_HOOKS);
+      let before = hooks.len();
+      hooks.retain(|hook| hook.id != self.0);
+      if hooks.len() != before {
+         SEND_COUNT.fetch_sub(1, Ordering::AcqRel);
+      }
    }
 }
 
@@ -148,15 +164,12 @@ static MOUNTS: Mutex<Vec<RawMount>> = Mutex::new(Vec::new());
 static MOUNT_COUNT: AtomicUsize = AtomicUsize::new(0);
 
 /// A view patch a plugin holds. Dropping it takes the rows down.
-pub struct ViewPatchHandle {
-   id:     u64,
-   plugin: String,
-}
+pub struct ViewPatchHandle(u64);
 
 impl Drop for ViewPatchHandle {
    fn drop(&mut self) {
       if let Some(platform) = crate::platform() {
-         platform.remove_view_patch(self.id, &self.plugin);
+         platform.remove_view_patch(self.0);
       }
    }
 }
@@ -168,7 +181,7 @@ impl hooks::HostViewPatchHandle for Guest {
       };
       let patch = view_patch(patch);
       if let Some(platform) = crate::platform() {
-         platform.update_view_patch(handle.id, &patch);
+         platform.update_view_patch(handle.0, &patch);
       }
    }
 
@@ -238,19 +251,12 @@ fn mount_node(
    })
 }
 
-fn piece(piece: ui::Piece) -> Piece {
-   Piece {
-      text:  piece.text,
-      color: piece.color,
-      icons: piece.icons.into_iter().map(Into::into).collect(),
-   }
-}
-
 fn rendered(rendered: ui::Rendered) -> Rendered {
+   let tint = rendered.tint;
    Rendered {
       priority: 0,
-      pieces:   rendered.pieces.into_iter().map(piece).collect(),
-      tint:     rendered.tint,
+      pieces: crate::wasm::decorations::pieces_of(rendered),
+      tint,
    }
 }
 
@@ -366,14 +372,13 @@ impl hooks::Host for Guest {
             props,
             add_on,
             once,
-            timeout_ms,
+            timeout_ms: timeout_ms.filter(|ms| *ms > 0),
          })
          .map_err(crate::wasm::imports::refusal)?;
-      let Ok(subscription) = self.table.push(Subscription(Stop::Props(id))) else {
-         platform.remove_prop_patch(id);
-         return Err(ui::UiError::Failed);
-      };
-      Ok(subscription)
+      self
+         .table
+         .push(Subscription(Stop::Props(id)))
+         .map_err(|_| ui::UiError::Failed)
    }
 
    fn update(&mut self, id: i32, props: String) -> Result<(), ui::UiError> {
@@ -398,14 +403,14 @@ impl hooks::Host for Guest {
       let mut seen = HashSet::new();
       let node = mount_node(&nodes, root, &mut seen).ok_or(ui::UiError::Invalid)?;
       let id = mount_id();
-      platform
-         .mount_raw(id, parent, mount_before(before), &node)
-         .map_err(crate::wasm::imports::refusal)?;
       let id = u32::try_from(id).map_err(|_| ui::UiError::Failed)?;
-      let Ok(subscription) = self.table.push(Subscription(Stop::Mount(u64::from(id)))) else {
-         platform.unmount_raw(u64::from(id));
-         return Err(ui::UiError::Failed);
-      };
+      platform
+         .mount_raw(u64::from(id), parent, mount_before(before), &node)
+         .map_err(crate::wasm::imports::refusal)?;
+      let subscription = self
+         .table
+         .push(Subscription(Stop::Mount(u64::from(id))))
+         .map_err(|_| ui::UiError::Failed)?;
       let mut press = Vec::new();
       press_tags(&node, &mut press);
       lock(&MOUNTS).push(RawMount {
@@ -426,15 +431,10 @@ impl hooks::Host for Guest {
       let id = platform
          .add_view_patch(&self.plugin.name, &name, &view_patch(patch))
          .map_err(crate::wasm::imports::refusal)?;
-      let handle = ViewPatchHandle {
-         id,
-         plugin: self.plugin.name.clone(),
-      };
-      let Ok(handle) = self.table.push(handle) else {
-         platform.remove_view_patch(id, &self.plugin.name);
-         return Err(ui::UiError::Failed);
-      };
-      Ok(handle)
+      self
+         .table
+         .push(ViewPatchHandle(id))
+         .map_err(|_| ui::UiError::Failed)
    }
 
    fn invoke_host(&mut self, module: u16, method: u16, args: String, body: Option<String>) -> bool {
@@ -443,11 +443,17 @@ impl hooks::Host for Guest {
    }
 
    fn hook_send(&mut self, tag: u32, op: i32) -> Result<Resource<SendHook>, gateway::GatewayError> {
+      let Ok(unsigned) = u32::try_from(op) else {
+         return Err(gateway::GatewayError::Refused);
+      };
+      if crate::gateway::BLOCKED_SEND_OPS.contains(&unsigned) {
+         return Err(gateway::GatewayError::Refused);
+      }
       let id = next();
       let hook = self
          .table
          .push(SendHook(id))
-         .map_err(|_| gateway::GatewayError::NotInThisBuild)?;
+         .map_err(|_| gateway::GatewayError::Refused)?;
       lock(&SEND_HOOKS).push(SendWatcher {
          id,
          session: self.session.clone(),
@@ -500,10 +506,12 @@ pub fn watches_node(accessibility_id: &str) -> bool {
 /// Whether any plugin hooks this outgoing opcode.
 #[must_use]
 pub fn watches_send(op: u32) -> bool {
-   if SEND_COUNT.load(Ordering::Acquire) == 0 {
+   if crate::gateway::BLOCKED_SEND_OPS.contains(&op) || SEND_COUNT.load(Ordering::Acquire) == 0 {
       return false;
    }
-   let op = i32::try_from(op).unwrap_or(-1);
+   let Ok(op) = i32::try_from(op) else {
+      return false;
+   };
    lock(&SEND_HOOKS).iter().any(|hook| hook.op == op)
 }
 
@@ -530,6 +538,7 @@ pub fn mount_pressed(id: u32, tag: u32) -> bool {
    let Some(session) = session else {
       return false;
    };
+   let place = crate::wasm::imports::place_here();
    session.run(Box::new(move |accessor, exports| {
       Box::pin(async move {
          if let Some(handler) = exports.ui.as_ref() {
@@ -538,10 +547,7 @@ pub fn mount_pressed(id: u32, tag: u32) -> bool {
                   accessor,
                   tag,
                   crate::wasm::bindings::exports::sunbird::plugin::ui_handler::Event::Press,
-                  crate::wasm::bindings::sunbird::plugin::types::Place {
-                     channel: None,
-                     guild:   None,
-                  },
+                  place,
                )
                .await?;
          }
@@ -556,7 +562,9 @@ pub fn node_created(info: &NodeInfo) {
    if NODE_COUNT.load(Ordering::Acquire) == 0 {
       return;
    }
-   let accessibility_id = info.accessibility_id.as_deref().unwrap_or_default();
+   let Some(accessibility_id) = info.accessibility_id.as_deref() else {
+      return;
+   };
    let watchers = lock(&NODE_WATCHERS)
       .iter()
       .filter(|watcher| watcher.matcher.matches(accessibility_id))
@@ -605,13 +613,13 @@ pub fn view_event(info: &ViewEventInfo) -> bool {
 
 /// Runs every outgoing frame hook on `frame`'s `d`, in registration order.
 #[must_use]
-pub fn send_action(op: i32, frame: &str) -> SendAction {
-   let Ok(unsigned) = u32::try_from(op) else {
-      return SendAction::Pass;
-   };
-   if !watches_send(unsigned) {
+pub fn send_action(op: u32, frame: &str) -> SendAction {
+   if !watches_send(op) {
       return SendAction::Pass;
    }
+   let Ok(signed) = i32::try_from(op) else {
+      return SendAction::Pass;
+   };
    let Ok(mut root) = serde_json::from_str::<Json>(frame) else {
       return SendAction::Pass;
    };
@@ -620,7 +628,7 @@ pub fn send_action(op: i32, frame: &str) -> SendAction {
    };
    let hooks = lock(&SEND_HOOKS)
       .iter()
-      .filter(|hook| hook.op == op)
+      .filter(|hook| hook.op == signed)
       .filter_map(|hook| Some((hook.session.upgrade()?, hook.tag)))
       .collect::<Vec<_>>();
    let mut replaced = false;
@@ -630,7 +638,7 @@ pub fn send_action(op: i32, frame: &str) -> SendAction {
          let Some(handler) = exports.hooks.as_ref() else {
             return Ok(hooks::SendVerdict::Keep);
          };
-         handler.call_on_send(accessor, tag, op, text).await
+         handler.call_on_send(accessor, tag, signed, text).await
       });
       match verdict {
          Some(hooks::SendVerdict::Drop) => return SendAction::Drop,

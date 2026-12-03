@@ -572,18 +572,18 @@ fn view_event(
    } else {
       false
    };
-   let consumed = wasm
-      || phoenix_runtime::engine().is_some_and(|engine| {
-         view::view_event(
-            &engine,
-            node,
-            event,
-            payload,
-            aid,
-            context.as_ref(),
-            frame.is_some(),
-         )
-      });
+   let handled = phoenix_runtime::engine().is_some_and(|engine| {
+      view::view_event(
+         &engine,
+         node,
+         event,
+         payload,
+         aid,
+         context.as_ref(),
+         frame.is_some(),
+      )
+   });
+   let consumed = wasm || handled;
    if let Some(frame) = frame
       && !consumed
    {
